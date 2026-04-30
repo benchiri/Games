@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes, maximum-scale=2.0, minimum-scale=0.5">
-  <title>✨ 12 PUZZLE COLLECTION · ELEGANT GAMES</title>
+  <title>✨ 12 PUZZLE COLLECTION · UNLIMITED LEVELS</title>
   <style>
     * {
       margin: 0;
@@ -59,14 +59,27 @@
     }
 
     h2 {
-      font-size: 2rem;
+      font-size: 1.8rem;
       font-weight: 500;
       color: #5a4e42;
-      margin-bottom: 1rem;
+      margin-bottom: 0.8rem;
       font-style: italic;
       display: flex;
       align-items: center;
       gap: 0.5rem;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+
+    .level-badge {
+      background: #cdb89b;
+      color: #fefaf5;
+      padding: 0.2rem 1rem;
+      border-radius: 2rem;
+      font-size: 1.2rem;
+      font-style: normal;
+      font-weight: 600;
+      letter-spacing: 0.03em;
     }
 
     .game-grid {
@@ -109,6 +122,11 @@
       font-size: 2.2rem;
       display: block;
       margin-bottom: 0.4rem;
+    }
+    .game-card .best-level {
+      font-size: 0.75rem;
+      color: #8b7b68;
+      margin-top: 0.2rem;
     }
 
     .btn {
@@ -159,6 +177,13 @@
       width: 100%;
       max-width: 300px;
     }
+    .grid-5x5 {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 0.5rem;
+      width: 100%;
+      max-width: 320px;
+    }
     .grid-3x3 {
       display: grid;
       grid-template-columns: repeat(3, 1fr);
@@ -199,6 +224,9 @@
       opacity: 0.5;
       pointer-events: none;
     }
+    .grid-5x5 .tile {
+      font-size: 1.4rem;
+    }
 
     .message {
       color: #7a6a58;
@@ -207,6 +235,16 @@
       min-height: 1.5rem;
       text-align: center;
       font-size: 1.1rem;
+    }
+    .message.celebrate {
+      color: #b8864e;
+      font-weight: 600;
+      animation: pulse 0.6s ease-in-out;
+    }
+
+    @keyframes pulse {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.05); }
     }
 
     input.word-input {
@@ -230,11 +268,13 @@
 
     .stats-row {
       display: flex;
-      gap: 1rem;
+      gap: 1.5rem;
       align-items: center;
       margin-bottom: 0.8rem;
       font-size: 1.1rem;
       color: #5e554b;
+      flex-wrap: wrap;
+      justify-content: center;
     }
 
     .sudoku-cell {
@@ -274,26 +314,53 @@
   </div>
 </div>
 
-<!-- ========== GAME PAGES (dynamically filled) ========== -->
+<!-- ========== GAME PAGES ========== -->
 <div class="page" id="page-game">
   <div class="container" id="gameContainer"></div>
 </div>
 
 <script>
   (() => {
+    // --- Persistent storage for levels ---
+    const STORAGE_KEY = 'puzzleCollectionLevels';
+    function getStoredLevels() {
+      try {
+        const data = localStorage.getItem(STORAGE_KEY);
+        return data ? JSON.parse(data) : {};
+      } catch (e) {
+        return {};
+      }
+    }
+    function saveStoredLevels(levels) {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(levels));
+      } catch (e) {}
+    }
+    function getBestLevel(gameId) {
+      const levels = getStoredLevels();
+      return levels[gameId] || 1;
+    }
+    function setBestLevel(gameId, level) {
+      const levels = getStoredLevels();
+      if (level > (levels[gameId] || 1)) {
+        levels[gameId] = level;
+        saveStoredLevels(levels);
+      }
+    }
+
     const games = [
-      { name: '◈ Slide', icon: '🧩', id: 'slide' },
-      { name: '📖 Word', icon: '📖', id: 'word' },
+      { name: '◈ Slide', icon: '🧩', id: 'slide', unlimited: true },
+      { name: '📖 Word', icon: '📖', id: 'word', unlimited: true },
       { name: '🐍 Snake', icon: '🐍', id: 'snake' },
       { name: '🔢 2048', icon: '🔢', id: '2048' },
-      { name: '💡 Memory', icon: '💡', id: 'memory' },
+      { name: '💡 Memory', icon: '💡', id: 'memory', unlimited: true },
       { name: '🧩 Sudoku', icon: '🧩', id: 'sudoku' },
       { name: '❌ TicTacToe', icon: '❌', id: 'tictactoe' },
-      { name: '⬜ LightsOut', icon: '⬜', id: 'lightsout' },
+      { name: '⬜ LightsOut', icon: '⬜', id: 'lightsout', unlimited: true },
       { name: '🔲 Minesweeper', icon: '🔲', id: 'minesweeper' },
-      { name: '🔮 Match3', icon: '🔮', id: 'match3' },
-      { name: '🧠 Math', icon: '🧠', id: 'math' },
-      { name: '🕹️ Maze', icon: '🕹️', id: 'maze' }
+      { name: '🔮 Match3', icon: '🔮', id: 'match3', unlimited: true },
+      { name: '🧠 Math', icon: '🧠', id: 'math', unlimited: true },
+      { name: '🕹️ Maze', icon: '🕹️', id: 'maze', unlimited: true }
     ];
 
     const pageMenu = document.getElementById('page-menu');
@@ -302,6 +369,7 @@
     let activeGameId = null;
     let gameIntervals = [];
     let gameListeners = [];
+    let currentLevelData = {}; // per-game level tracking
 
     function navigateTo(page) {
       pageMenu.classList.remove('active');
@@ -309,6 +377,7 @@
       if (page === 'menu') {
         pageMenu.classList.add('active');
         cleanupGame();
+        renderMenu(); // refresh best levels display
       } else {
         pageGame.classList.add('active');
       }
@@ -331,11 +400,16 @@
       const grid = document.getElementById('gameGrid');
       grid.innerHTML = '';
       games.forEach(g => {
+        const best = getBestLevel(g.id);
         const card = document.createElement('div');
         card.className = 'game-card';
-        card.innerHTML = `<span class="icon">${g.icon}</span>${g.name}`;
+        card.innerHTML = `
+          <span class="icon">${g.icon}</span>${g.name}
+          ${g.unlimited ? `<div class="best-level">best: level ${best}</div>` : ''}
+        `;
         card.onclick = () => {
           activeGameId = g.id;
+          currentLevelData[g.id] = getBestLevel(g.id);
           navigateTo('game');
           renderGamePage(g);
         };
@@ -344,40 +418,56 @@
     }
 
     function renderGamePage(game) {
+      const level = currentLevelData[game.id] || 1;
       gameContainer.innerHTML = `
-        <h2>${game.icon} ${game.name}</h2>
+        <h2>${game.icon} ${game.name} ${game.unlimited ? `<span class="level-badge">level ${level}</span>` : ''}</h2>
         <div class="game-area" id="dynamicGameArea"></div>
         <button class="btn back-btn" id="btnBack">← back to menu</button>
+        ${game.unlimited ? '<div style="color:#b7a797;font-size:0.85rem;margin-top:0.3rem;">✨ unlimited levels · auto-advance on win</div>' : ''}
       `;
       document.getElementById('btnBack').onclick = () => navigateTo('menu');
       const area = document.getElementById('dynamicGameArea');
       switch (game.id) {
-        case 'slide': initSlide(area); break;
-        case 'word': initWord(area); break;
+        case 'slide': initSlide(area, level); break;
+        case 'word': initWord(area, level); break;
         case 'snake': initSnake(area); break;
         case '2048': init2048(area); break;
-        case 'memory': initMemory(area); break;
+        case 'memory': initMemory(area, level); break;
         case 'sudoku': initSudoku(area); break;
         case 'tictactoe': initTicTacToe(area); break;
-        case 'lightsout': initLightsOut(area); break;
+        case 'lightsout': initLightsOut(area, level); break;
         case 'minesweeper': initMinesweeper(area); break;
-        case 'match3': initMatch3(area); break;
-        case 'math': initMath(area); break;
-        case 'maze': initMaze(area); break;
+        case 'match3': initMatch3(area, level); break;
+        case 'math': initMath(area, level); break;
+        case 'maze': initMaze(area, level); break;
       }
     }
 
-    // ========== 1. SLIDING PUZZLE (FULLY WORKING) ==========
-    function initSlide(area) {
+    function advanceLevel(gameId) {
+      const current = currentLevelData[gameId] || 1;
+      const next = current + 1;
+      currentLevelData[gameId] = next;
+      setBestLevel(gameId, next);
+      return next;
+    }
+
+    // ========== 1. SLIDING PUZZLE (UNLIMITED LEVELS - auto advance) ==========
+    function initSlide(area, level) {
+      const SIZE = level <= 3 ? 3 : level <= 6 ? 4 : level <= 10 ? 5 : 6;
+      const TOT = SIZE * SIZE;
       area.innerHTML = `
-        <div class="stats-row"><span>Moves: <b id="slideMoves">0</b></span></div>
-        <div class="grid-4x4" id="slideGrid"></div>
+        <div class="stats-row">
+          <span>Moves: <b id="slideMoves">0</b></span>
+          <span>Level: <b>${level}</b></span>
+          <span>Grid: <b>${SIZE}x${SIZE}</b></span>
+        </div>
+        <div id="slideGridWrapper" style="width:100%;max-width:${SIZE*75}px;"></div>
         <div class="message" id="slideMsg"></div>
-        <button class="btn" id="slideReset">↺ new puzzle</button>
+        <button class="btn" id="slideReset">↺ reset level</button>
+        <button class="btn" id="slideSkip" style="background:linear-gradient(180deg,#e8dccb,#c4b090);">next level ▶</button>
       `;
-      const SIZE = 4, TOT = 16;
       let board, empty, moves = 0;
-      const gridEl = document.getElementById('slideGrid');
+      const gridWrapper = document.getElementById('slideGridWrapper');
       const msgEl = document.getElementById('slideMsg');
       const movesEl = document.getElementById('slideMoves');
 
@@ -398,7 +488,8 @@
         let a = Array.from({ length: TOT }, (_, i) => i + 1);
         a[TOT - 1] = 0;
         let e = TOT - 1;
-        for (let s = 0; s < 200; s++) {
+        const shuffleCount = 150 + level * 30;
+        for (let s = 0; s < shuffleCount; s++) {
           let nei = getNeighbors(e);
           if (!nei.length) break;
           let p = nei[Math.floor(Math.random() * nei.length)];
@@ -406,15 +497,20 @@
           a[p] = 0;
           e = p;
         }
-        if (isSolved(a)) { [a[0], a[1]] = [a[1], a[0]]; e = a.indexOf(0); }
+        if (isSolved(a)) { 
+          if (a[0] !== 0 && a[1] !== 0) [a[0], a[1]] = [a[1], a[0]];
+          e = a.indexOf(0);
+        }
         return { board: a, empty: e };
       }
       function render() {
-        gridEl.innerHTML = '';
+        gridWrapper.innerHTML = `<div class="grid-${SIZE}x${SIZE}" id="slideGrid" style="grid-template-columns:repeat(${SIZE},1fr);max-width:${SIZE*70}px;"></div>`;
+        const gridEl = document.getElementById('slideGrid');
         board.forEach((v, i) => {
           let d = document.createElement('div');
           d.className = 'tile' + (v === 0 ? ' empty-tile' : '');
           d.textContent = v || '';
+          d.style.fontSize = SIZE > 4 ? '1.3rem' : '1.8rem';
           d.onclick = () => {
             if (v === 0) return;
             let er = Math.floor(empty / SIZE), ec = empty % SIZE;
@@ -426,7 +522,15 @@
               moves++;
               movesEl.textContent = moves;
               render();
-              if (isSolved(board)) msgEl.textContent = '🎉 puzzle solved!';
+              if (isSolved(board)) {
+                msgEl.innerHTML = '<span class="celebrate">🎉 level complete! advancing...</span>';
+                const nextLvl = advanceLevel('slide');
+                setBestLevel('slide', nextLvl);
+                setTimeout(() => {
+                  initSlide(area, nextLvl);
+                  document.querySelector('#gameContainer h2').innerHTML = `🧩 ◈ Slide <span class="level-badge">level ${nextLvl}</span>`;
+                }, 900);
+              }
             }
           };
           gridEl.appendChild(d);
@@ -444,6 +548,12 @@
         movesEl.textContent = '0';
         msgEl.textContent = '';
         render();
+      };
+      document.getElementById('slideSkip').onclick = () => {
+        const nextLvl = advanceLevel('slide');
+        setBestLevel('slide', nextLvl);
+        initSlide(area, nextLvl);
+        document.querySelector('#gameContainer h2').innerHTML = `🧩 ◈ Slide <span class="level-badge">level ${nextLvl}</span>`;
       };
       addListener(window, 'keydown', function handler(e) {
         if (activeGameId !== 'slide') return;
@@ -465,30 +575,46 @@
             moves++;
             movesEl.textContent = moves;
             render();
-            if (isSolved(board)) msgEl.textContent = '🎉 puzzle solved!';
+            if (isSolved(board)) {
+              msgEl.innerHTML = '<span class="celebrate">🎉 level complete! advancing...</span>';
+              const nextLvl = advanceLevel('slide');
+              setBestLevel('slide', nextLvl);
+              setTimeout(() => {
+                initSlide(area, nextLvl);
+                document.querySelector('#gameContainer h2').innerHTML = `🧩 ◈ Slide <span class="level-badge">level ${nextLvl}</span>`;
+              }, 900);
+            }
           }
         }
       });
     }
 
-    // ========== 2. WORD GUESS (FULLY WORKING) ==========
-    function initWord(area) {
-      const words = ['elegant', 'puzzle', 'addictive', 'sliding', 'serene', 'crystal', 'harmony', 'luminous', 'whisper', 'velvet'];
-      let target = words[Math.floor(Math.random() * words.length)];
+    // ========== 2. WORD GUESS (UNLIMITED LEVELS) ==========
+    function initWord(area, level) {
+      const wordBanks = {
+        easy: ['calm', 'serene', 'glow', 'mist', 'dawn', 'lush', 'fern', 'hush'],
+        medium: ['elegant', 'puzzle', 'crystal', 'harmony', 'luminous', 'whisper', 'velvet', 'glisten'],
+        hard: ['addictive', 'serendipity', 'effervescent', 'luminescent', 'ethereal', 'tranquility']
+      };
+      let bank;
+      if (level <= 3) bank = wordBanks.easy;
+      else if (level <= 7) bank = wordBanks.medium;
+      else bank = wordBanks.hard;
+      let target = bank[Math.floor(Math.random() * bank.length)];
       let attempts = 0;
       area.innerHTML = `
         <p style="font-size:1.2rem;">guess the ${target.length}-letter word</p>
         <input class="word-input" id="wordInput" maxlength="${target.length}" placeholder="type here">
         <div class="message" id="wordMsg"></div>
+        <div>Level: <b>${level}</b> | Attempts: <span id="wordAttempts">0</span></div>
         <button class="btn" id="wordCheck">check</button>
         <button class="btn" id="wordNew">new word</button>
-        <div style="margin-top:0.5rem;color:#b7a797;">attempts: <span id="wordAttempts">0</span></div>
       `;
       const input = document.getElementById('wordInput');
       const msg = document.getElementById('wordMsg');
       const attemptsEl = document.getElementById('wordAttempts');
       function newWord() {
-        target = words[Math.floor(Math.random() * words.length)];
+        target = bank[Math.floor(Math.random() * bank.length)];
         attempts = 0;
         msg.textContent = '';
         attemptsEl.textContent = '0';
@@ -503,7 +629,13 @@
         attempts++;
         attemptsEl.textContent = attempts;
         if (g === target) {
-          msg.textContent = '✨ correct! well done!';
+          msg.innerHTML = '<span class="celebrate">✨ correct! advancing...</span>';
+          const nextLvl = advanceLevel('word');
+          setBestLevel('word', nextLvl);
+          setTimeout(() => {
+            initWord(area, nextLvl);
+            document.querySelector('#gameContainer h2').innerHTML = `📖 Word <span class="level-badge">level ${nextLvl}</span>`;
+          }, 900);
         } else {
           let hint = '';
           for (let i = 0; i < target.length; i++) {
@@ -517,15 +649,14 @@
       document.getElementById('wordNew').onclick = newWord;
     }
 
-    // ========== 3. SNAKE (FULLY WORKING) ==========
+    // ========== 3. SNAKE ==========
     function initSnake(area) {
       area.innerHTML = `
         <canvas id="snakeCanvas" width="300" height="300" style="max-width:100%;"></canvas>
         <div class="message" id="snakeMsg">score: <span id="snakeScore">0</span></div>
         <div style="display:flex;gap:0.5rem;flex-wrap:wrap;justify-content:center;margin-top:0.5rem;">
           <button class="btn" id="snakeUp">▲</button>
-          <button class="btn" id="snakeLeft">◀</button></div>
-        <div style="display:flex;gap:0.5rem;justify-content:center;">
+          <button class="btn" id="snakeLeft">◀</button>
           <button class="btn" id="snakeDown">▼</button>
           <button class="btn" id="snakeRight">▶</button>
         </div>
@@ -548,7 +679,7 @@
         msgEl.innerHTML = 'score: <span id="snakeScore">0</span>';
         placeFood();
         if (intervalId) clearInterval(intervalId);
-        intervalId = setInterval(loop, 130);
+        intervalId = setInterval(loop, 120);
         gameIntervals.push(intervalId);
       }
 
@@ -612,7 +743,7 @@
       startSnake();
     }
 
-    // ========== 4. 2048 (FULLY WORKING) ==========
+    // ========== 4. 2048 ==========
     function init2048(area) {
       area.innerHTML = `
         <div class="stats-row">Score: <b id="score2048">0</b></div>
@@ -692,15 +823,17 @@
       });
     }
 
-    // ========== 5. MEMORY MATCH (FULLY WORKING) ==========
-    function initMemory(area) {
+    // ========== 5. MEMORY MATCH (UNLIMITED LEVELS - more cards) ==========
+    function initMemory(area, level) {
+      const pairCount = Math.min(4 + level, 12);
+      const baseIcons = ['🌸', '🌿', '🍂', '🌙', '⭐', '🕊️', '🍁', '🌾', '💎', '🦋', '🍀', '🔥'];
+      const icons = baseIcons.slice(0, pairCount);
       area.innerHTML = `
-        <div class="grid-4x4" id="memGrid"></div>
+        <div id="memGridWrapper" style="width:100%;max-width:350px;"></div>
         <div class="message" id="memMsg"></div>
-        <div class="stats-row">Pairs found: <b id="memPairs">0</b>/8</div>
+        <div class="stats-row">Pairs: <b id="memPairs">0</b>/${pairCount} | Level: <b>${level}</b></div>
         <button class="btn" id="memReset">new game</button>
       `;
-      const icons = ['🌸', '🌿', '🍂', '🌙', '⭐', '🕊️', '🍁', '🌾'];
       let cards, flipped, matched;
       function start() {
         cards = [...icons, ...icons].sort(() => Math.random() - 0.5);
@@ -711,8 +844,10 @@
         render();
       }
       function render() {
-        let g = document.getElementById('memGrid');
-        g.innerHTML = '';
+        const wrapper = document.getElementById('memGridWrapper');
+        const cols = pairCount <= 6 ? 3 : 4;
+        wrapper.innerHTML = `<div style="display:grid;grid-template-columns:repeat(${cols},1fr);gap:0.5rem;" id="memGrid"></div>`;
+        const g = document.getElementById('memGrid');
         cards.forEach((icon, i) => {
           let d = document.createElement('div');
           d.className = 'tile' + (matched.includes(i) ? ' matched' : '');
@@ -730,7 +865,15 @@
                 }
                 flipped = [];
                 render();
-                if (matched.length === cards.length) document.getElementById('memMsg').textContent = '🎉 all matched!';
+                if (matched.length === cards.length) {
+                  document.getElementById('memMsg').innerHTML = '<span class="celebrate">🎉 all matched! advancing...</span>';
+                  const nextLvl = advanceLevel('memory');
+                  setBestLevel('memory', nextLvl);
+                  setTimeout(() => {
+                    initMemory(area, nextLvl);
+                    document.querySelector('#gameContainer h2').innerHTML = `💡 Memory <span class="level-badge">level ${nextLvl}</span>`;
+                  }, 900);
+                }
               }, 600);
             }
           };
@@ -741,24 +884,18 @@
       document.getElementById('memReset').onclick = start;
     }
 
-    // ========== 6. SUDOKU 4x4 (FULLY WORKING) ==========
+    // ========== 6. SUDOKU 4x4 ==========
     function initSudoku(area) {
-      const solution = [
-        [1, 2, 3, 4],
-        [3, 4, 1, 2],
-        [2, 1, 4, 3],
-        [4, 3, 2, 1]
+      const puzzles = [
+        { puzzle: [[1,0,0,4],[0,4,0,0],[0,0,4,0],[4,0,0,1]], solution: [[1,2,3,4],[3,4,1,2],[2,1,4,3],[4,3,2,1]] },
+        { puzzle: [[0,2,0,0],[3,0,0,2],[0,0,2,0],[0,3,0,0]], solution: [[4,2,1,3],[3,1,4,2],[1,4,2,3],[2,3,3,1]] }
       ];
-      const puzzle = [
-        [1, 0, 0, 4],
-        [0, 4, 0, 0],
-        [0, 0, 4, 0],
-        [4, 0, 0, 1]
-      ];
+      const p = puzzles[Math.floor(Math.random() * puzzles.length)];
       area.innerHTML = `
         <div class="grid-4x4" id="sudoGrid" style="max-width:260px;"></div>
         <div class="message" id="sudoMsg"></div>
         <button class="btn" id="sudoCheck">check solution</button>
+        <button class="btn" id="sudoNew">new puzzle</button>
       `;
       function render() {
         let g = document.getElementById('sudoGrid');
@@ -766,21 +903,15 @@
         for (let r = 0; r < 4; r++) {
           for (let c = 0; c < 4; c++) {
             let cell = document.createElement('div');
-            cell.className = 'sudoku-cell' + (puzzle[r][c] !== 0 ? ' fixed' : '');
-            if (puzzle[r][c] !== 0) {
-              cell.textContent = puzzle[r][c];
+            cell.className = 'sudoku-cell' + (p.puzzle[r][c] !== 0 ? ' fixed' : '');
+            if (p.puzzle[r][c] !== 0) {
+              cell.textContent = p.puzzle[r][c];
             } else {
               let input = document.createElement('input');
               input.type = 'number';
               input.min = 1;
               input.max = 4;
-              input.style.width = '100%';
-              input.style.height = '100%';
-              input.style.border = 'none';
-              input.style.textAlign = 'center';
-              input.style.fontSize = '1.3rem';
-              input.style.fontFamily = 'inherit';
-              input.style.background = 'transparent';
+              input.style.cssText = 'width:100%;height:100%;border:none;text-align:center;font-size:1.3rem;font-family:inherit;background:transparent;';
               input.dataset.row = r;
               input.dataset.col = c;
               cell.appendChild(input);
@@ -797,13 +928,14 @@
           let r = parseInt(inp.dataset.row);
           let c = parseInt(inp.dataset.col);
           let val = parseInt(inp.value);
-          if (isNaN(val) || val !== solution[r][c]) correct = false;
+          if (isNaN(val) || val !== p.solution[r][c]) correct = false;
         });
         document.getElementById('sudoMsg').textContent = correct ? '✓ correct!' : '✗ not yet...';
       };
+      document.getElementById('sudoNew').onclick = () => initSudoku(area);
     }
 
-    // ========== 7. TIC TAC TOE (FULLY WORKING) ==========
+    // ========== 7. TIC TAC TOE ==========
     function initTicTacToe(area) {
       area.innerHTML = `
         <div class="grid-3x3" id="tttGrid"></div>
@@ -848,52 +980,76 @@
       document.getElementById('tttReset').onclick = start;
     }
 
-    // ========== 8. LIGHTS OUT 3x3 (FULLY WORKING) ==========
-    function initLightsOut(area) {
+    // ========== 8. LIGHTS OUT (UNLIMITED LEVELS - harder patterns) ==========
+    function initLightsOut(area, level) {
+      const size = level <= 4 ? 3 : 4;
+      const total = size * size;
       area.innerHTML = `
-        <div class="grid-3x3" id="loGrid"></div>
-        <div class="message" id="loMsg">turn all lights off</div>
-        <button class="btn" id="loReset">new game</button>
+        <div id="loGridWrapper" style="width:100%;max-width:${size*75}px;"></div>
+        <div class="message" id="loMsg">turn all lights off | Level ${level}</div>
+        <div class="stats-row">Moves: <b id="loMoves">0</b></div>
+        <button class="btn" id="loReset">reset</button>
+        <button class="btn" id="loSkip">next level ▶</button>
       `;
-      let lights;
+      let lights, moves;
       function start() {
-        lights = Array(9).fill(false).map(() => Math.random() > 0.5);
+        lights = Array(total).fill(false).map(() => Math.random() > 0.5);
         if (lights.every(l => !l)) lights[0] = true;
+        moves = 0;
+        document.getElementById('loMoves').textContent = '0';
+        document.getElementById('loMsg').textContent = `turn all lights off | Level ${level}`;
         render();
       }
       function render() {
-        let g = document.getElementById('loGrid');
-        g.innerHTML = '';
+        const wrapper = document.getElementById('loGridWrapper');
+        wrapper.innerHTML = `<div style="display:grid;grid-template-columns:repeat(${size},1fr);gap:0.5rem;" id="loGrid"></div>`;
+        const g = document.getElementById('loGrid');
         lights.forEach((on, i) => {
           let d = document.createElement('div');
           d.className = 'tile';
           d.style.background = on ? '#f3d59c' : '#3e362e';
           d.onclick = () => {
             lights[i] = !lights[i];
-            let r = Math.floor(i / 3), c = i % 3;
-            if (r > 0) lights[i - 3] = !lights[i - 3];
-            if (r < 2) lights[i + 3] = !lights[i + 3];
+            let r = Math.floor(i / size), c = i % size;
+            if (r > 0) lights[i - size] = !lights[i - size];
+            if (r < size - 1) lights[i + size] = !lights[i + size];
             if (c > 0) lights[i - 1] = !lights[i - 1];
-            if (c < 2) lights[i + 1] = !lights[i + 1];
+            if (c < size - 1) lights[i + 1] = !lights[i + 1];
+            moves++;
+            document.getElementById('loMoves').textContent = moves;
             render();
-            if (lights.every(l => !l)) document.getElementById('loMsg').textContent = '🎉 all off!';
+            if (lights.every(l => !l)) {
+              document.getElementById('loMsg').innerHTML = '<span class="celebrate">🎉 all off! advancing...</span>';
+              const nextLvl = advanceLevel('lightsout');
+              setBestLevel('lightsout', nextLvl);
+              setTimeout(() => {
+                initLightsOut(area, nextLvl);
+                document.querySelector('#gameContainer h2').innerHTML = `⬜ LightsOut <span class="level-badge">level ${nextLvl}</span>`;
+              }, 900);
+            }
           };
           g.appendChild(d);
         });
       }
       start();
       document.getElementById('loReset').onclick = start;
+      document.getElementById('loSkip').onclick = () => {
+        const nextLvl = advanceLevel('lightsout');
+        setBestLevel('lightsout', nextLvl);
+        initLightsOut(area, nextLvl);
+        document.querySelector('#gameContainer h2').innerHTML = `⬜ LightsOut <span class="level-badge">level ${nextLvl}</span>`;
+      };
     }
 
-    // ========== 9. MINESWEEPER 4x4 (FULLY WORKING) ==========
+    // ========== 9. MINESWEEPER ==========
     function initMinesweeper(area) {
       area.innerHTML = `
         <div class="grid-4x4" id="msGrid"></div>
         <div class="message" id="msMsg"></div>
         <button class="btn" id="msReset">new game</button>
       `;
-      let mines, revealed, flagged, gameOver;
       const SIZE = 4, MINES = 3;
+      let mines, revealed, flagged, gameOver;
       function start() {
         mines = [];
         while (mines.length < MINES) {
@@ -961,19 +1117,21 @@
       document.getElementById('msReset').onclick = start;
     }
 
-    // ========== 10. MATCH 3 (FULLY WORKING - tap groups) ==========
-    function initMatch3(area) {
+    // ========== 10. MATCH 3 (UNLIMITED LEVELS) ==========
+    function initMatch3(area, level) {
       area.innerHTML = `
         <div class="grid-4x4" id="m3Grid"></div>
-        <div class="message">Score: <span id="m3Score">0</span></div>
+        <div class="message">Score: <span id="m3Score">0</span> | Level: <b>${level}</b></div>
         <button class="btn" id="m3Reset">new game</button>
       `;
-      const colors = ['#d9b48b', '#b7a081', '#c9b896', '#a89070'];
-      let grid, score;
+      const baseColors = ['#d9b48b', '#b7a081', '#c9b896', '#a89070'];
+      const colors = level > 5 ? [...baseColors, '#8b7d6b', '#c4a882'] : baseColors;
+      let grid, score, targetScore;
       function start() {
         grid = Array(16).fill(0).map(() => colors[Math.floor(Math.random() * colors.length)]);
         score = 0;
-        document.getElementById('m3Score').textContent = '0';
+        targetScore = level * 50;
+        document.getElementById('m3Score').textContent = score;
         render();
       }
       function findMatches() {
@@ -993,6 +1151,16 @@
           matches = findMatches();
         }
         document.getElementById('m3Score').textContent = score;
+        if (score >= targetScore) {
+          const msg = document.querySelector('#dynamicGameArea .message');
+          msg.innerHTML = '<span class="celebrate">🎉 target reached! advancing...</span>';
+          const nextLvl = advanceLevel('match3');
+          setBestLevel('match3', nextLvl);
+          setTimeout(() => {
+            initMatch3(area, nextLvl);
+            document.querySelector('#gameContainer h2').innerHTML = `🔮 Match3 <span class="level-badge">level ${nextLvl}</span>`;
+          }, 900);
+        }
       }
       function render() {
         let g = document.getElementById('m3Grid');
@@ -1015,22 +1183,33 @@
       document.getElementById('m3Reset').onclick = start;
     }
 
-    // ========== 11. MATH QUIZ (FULLY WORKING) ==========
-    function initMath(area) {
+    // ========== 11. MATH QUIZ (UNLIMITED LEVELS) ==========
+    function initMath(area, level) {
       area.innerHTML = `
         <div style="font-size:2rem;margin:0.5rem;" id="mathQuestion"></div>
         <input class="word-input" id="mathAns" type="number" placeholder="answer">
         <div class="message" id="mathMsg"></div>
-        <div>Score: <b id="mathScore">0</b></div>
+        <div>Score: <b id="mathScore">0</b>/5 | Level: <b>${level}</b></div>
         <button class="btn" id="mathCheck">check</button>
-        <button class="btn" id="mathNew">new question</button>
+        <button class="btn" id="mathNew">skip</button>
       `;
-      let a, b, op, answer, score = 0;
+      let a, b, op, answer, score = 0, questionsAnswered = 0;
+      const maxNum = 10 + level * 5;
       function newQ() {
+        if (questionsAnswered >= 5) {
+          document.getElementById('mathMsg').innerHTML = '<span class="celebrate">🎉 level complete! advancing...</span>';
+          const nextLvl = advanceLevel('math');
+          setBestLevel('math', nextLvl);
+          setTimeout(() => {
+            initMath(area, nextLvl);
+            document.querySelector('#gameContainer h2').innerHTML = `🧠 Math <span class="level-badge">level ${nextLvl}</span>`;
+          }, 900);
+          return;
+        }
         const ops = ['+', '-', '×'];
         op = ops[Math.floor(Math.random() * 3)];
-        a = Math.floor(Math.random() * 20) + 1;
-        b = Math.floor(Math.random() * 20) + 1;
+        a = Math.floor(Math.random() * maxNum) + 1;
+        b = Math.floor(Math.random() * maxNum) + 1;
         if (op === '-') { a = Math.max(a, b); b = Math.min(a, b); }
         if (op === '+') answer = a + b;
         else if (op === '-') answer = a - b;
@@ -1045,36 +1224,31 @@
         if (isNaN(val)) return;
         if (val === answer) {
           score++;
-          document.getElementById('mathScore').textContent = score;
+          questionsAnswered++;
+          document.getElementById('mathScore').textContent = `${score}/5`;
           document.getElementById('mathMsg').textContent = '✓ correct!';
-          setTimeout(newQ, 800);
+          setTimeout(newQ, 600);
         } else {
           document.getElementById('mathMsg').textContent = '✗ try again';
         }
       };
-      document.getElementById('mathNew').onclick = newQ;
+      document.getElementById('mathNew').onclick = () => {
+        questionsAnswered++;
+        newQ();
+      };
     }
 
-    // ========== 12. MAZE (FULLY WORKING - arrow key movement) ==========
-    function initMaze(area) {
-      const mazeLayout = [
-        [1,1,1,1,1,1,1],
-        [1,0,0,0,0,0,1],
-        [1,0,1,1,1,0,1],
-        [1,0,0,0,0,0,1],
-        [1,0,1,0,1,0,1],
-        [1,0,0,0,0,0,1],
-        [1,1,1,1,1,1,1]
-      ];
+    // ========== 12. MAZE (UNLIMITED LEVELS - bigger mazes) ==========
+    function initMaze(area, level) {
+      const size = Math.min(5 + level, 11);
+      const mazeLayout = generateMaze(size);
       let player = { x: 1, y: 1 };
-      const goal = { x: 5, y: 5 };
+      const goal = { x: size - 2, y: size - 2 };
       area.innerHTML = `
-        <canvas id="mazeCanvas" width="280" height="280" style="max-width:100%;"></canvas>
-        <div class="message" id="mazeMsg">reach the 🌟</div>
-        <div style="display:flex;gap:0.5rem;margin-top:0.5rem;">
+        <canvas id="mazeCanvas" width="${size*40}" height="${size*40}" style="max-width:100%;"></canvas>
+        <div class="message" id="mazeMsg">reach the 🌟 | Level ${level}</div>
+        <div style="display:flex;gap:0.5rem;flex-wrap:wrap;justify-content:center;margin-top:0.5rem;">
           <button class="btn" id="mazeUp">▲</button>
-        </div>
-        <div style="display:flex;gap:0.5rem;">
           <button class="btn" id="mazeLeft">◀</button>
           <button class="btn" id="mazeDown">▼</button>
           <button class="btn" id="mazeRight">▶</button>
@@ -1083,19 +1257,33 @@
       `;
       const canvas = document.getElementById('mazeCanvas');
       const ctx = canvas.getContext('2d');
-      const cellSize = canvas.width / 7;
+      const cellSize = canvas.width / size;
+
+      function generateMaze(s) {
+        let m = Array(s).fill(null).map(() => Array(s).fill(1));
+        function carve(x, y) {
+          m[y][x] = 0;
+          const dirs = [[0,1],[0,-1],[1,0],[-1,0]].sort(() => Math.random() - 0.5);
+          for (let [dx,dy] of dirs) {
+            let nx = x + dx*2, ny = y + dy*2;
+            if (nx > 0 && nx < s-1 && ny > 0 && ny < s-1 && m[ny][nx] === 1) {
+              m[y+dy][x+dx] = 0;
+              carve(nx, ny);
+            }
+          }
+        }
+        carve(1, 1);
+        m[1][1] = 0;
+        m[s-2][s-2] = 0;
+        return m;
+      }
 
       function draw() {
         ctx.clearRect(0, 0, canvas.width, canvas.height);
-        for (let r = 0; r < 7; r++) {
-          for (let c = 0; c < 7; c++) {
-            if (mazeLayout[r][c] === 1) {
-              ctx.fillStyle = '#5e4e3c';
-              ctx.fillRect(c * cellSize, r * cellSize, cellSize, cellSize);
-            } else {
-              ctx.fillStyle = '#ede3d6';
-              ctx.fillRect(c * cellSize, r * cellSize, cellSize, cellSize);
-            }
+        for (let r = 0; r < size; r++) {
+          for (let c = 0; c < size; c++) {
+            ctx.fillStyle = mazeLayout[r][c] === 1 ? '#5e4e3c' : '#ede3d6';
+            ctx.fillRect(c * cellSize, r * cellSize, cellSize, cellSize);
           }
         }
         ctx.fillStyle = '#8b5e3c';
@@ -1105,13 +1293,20 @@
         ctx.arc(player.x * cellSize + cellSize / 2, player.y * cellSize + cellSize / 2, cellSize / 3, 0, Math.PI * 2);
         ctx.fill();
         if (player.x === goal.x && player.y === goal.y) {
-          document.getElementById('mazeMsg').textContent = '🎉 you reached the goal!';
+          document.getElementById('mazeMsg').innerHTML = '<span class="celebrate">🎉 goal reached! advancing...</span>';
+          const nextLvl = advanceLevel('maze');
+          setBestLevel('maze', nextLvl);
+          setTimeout(() => {
+            initMaze(area, nextLvl);
+            document.querySelector('#gameContainer h2').innerHTML = `🕹️ Maze <span class="level-badge">level ${nextLvl}</span>`;
+          }, 900);
         }
       }
 
       function move(dx, dy) {
+        if (document.getElementById('mazeMsg').textContent.includes('advancing')) return;
         let nx = player.x + dx, ny = player.y + dy;
-        if (nx >= 0 && nx < 7 && ny >= 0 && ny < 7 && mazeLayout[ny][nx] === 0) {
+        if (nx >= 0 && nx < size && ny >= 0 && ny < size && mazeLayout[ny][nx] === 0) {
           player.x = nx;
           player.y = ny;
           draw();
@@ -1123,7 +1318,11 @@
       document.getElementById('mazeDown').onclick = () => move(0, 1);
       document.getElementById('mazeLeft').onclick = () => move(-1, 0);
       document.getElementById('mazeRight').onclick = () => move(1, 0);
-      document.getElementById('mazeReset').onclick = () => { player = { x: 1, y: 1 }; draw(); document.getElementById('mazeMsg').textContent = 'reach the 🌟'; };
+      document.getElementById('mazeReset').onclick = () => {
+        player = { x: 1, y: 1 };
+        document.getElementById('mazeMsg').textContent = `reach the 🌟 | Level ${level}`;
+        draw();
+      };
       addListener(window, 'keydown', function handler(e) {
         if (activeGameId !== 'maze') return;
         e.preventDefault();
@@ -1140,4 +1339,4 @@
   })();
 </script>
 </body>
-</html>
+  </html>
